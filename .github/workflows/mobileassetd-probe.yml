@@ -1,9 +1,14 @@
 # Diagnostic: find out how macOS asks Pallas for the PKI trust store asset.
 name: mobileassetd-probe
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label
+        default: macos-26
 jobs:
   probe:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 15
     steps:
       - run: sw_vers
