@@ -1,0 +1,37 @@
+# Diagnostic: find out how macOS asks Pallas for the PKI trust store asset.
+name: mobileassetd-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - run: sw_vers
+      - name: Trust store asset on disk
+        run: |
+          sudo ls -laR /System/Library/AssetsV2/com_apple_MobileAsset_PKITrustStore/ || true
+          sudo find /System/Library/AssetsV2 /System/Cryptexes/OS/System/Library -maxdepth 3 -iname '*PKITrust*' 2>/dev/null || true
+      - name: Trust store versions
+        run: |
+          plutil -p /System/Library/Security/Certificates.bundle/Contents/Resources/AssetVersion.plist || true
+          sudo find /System/Library/AssetsV2/com_apple_MobileAsset_PKITrustStore -name AssetVersion.plist -exec plutil -p {} \; 2>/dev/null || true
+          sudo find /System/Library/AssetsV2/com_apple_MobileAsset_PKITrustStore -maxdepth 1 -name '*.xml' -exec plutil -p {} \; 2>/dev/null | head -150 || true
+      - name: MobileAsset preferences
+        run: |
+          sudo defaults read /Library/Preferences/com.apple.MobileAsset 2>&1 | head -60 || true
+      - name: Capture mobileassetd while restarting trustd
+        run: |
+          sudo log stream --debug --info --predicate 'process == "mobileassetd"' > ma.log 2>&1 &
+          sleep 3
+          sudo killall trustd || true
+          sleep 120
+          sudo killall log || true
+          wc -l ma.log
+          grep -n -A70 'Params being sent' ma.log || true
+          echo "--- lines mentioning PKITrust or audience"
+          grep -n -i -E 'PKITrust|audience|gdmf|pallas' ma.log | cut -c1-600 | head -200 || true
+      - name: Log history mentioning the trust store
+        run: |
+          sudo log show --last 3h --debug --info \
+            --predicate 'process == "mobileassetd" AND (eventMessage CONTAINS "PKITrustStore" OR eventMessage CONTAINS[c] "audience")' \
+            | cut -c1-800 | tail -300 || true
